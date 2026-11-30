@@ -394,6 +394,10 @@ dots_by_tbl_quos <- function(.data, dots) {
           if (is.logical(element)) {
             return(FALSE)
           }
+          ## as_name() fails with a missing string
+          if (identical(element, NA_character_)) {
+            return(FALSE)
+          }
 
           txt_element <- rlang::as_name(element)
 

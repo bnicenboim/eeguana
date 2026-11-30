@@ -68,6 +68,64 @@ test_that("the summaries and the plots work when .recording is a number", {
   expect_no_error(suppressWarnings(eeguana:::plot_ica(faces_num)))
 })
 
+test_that("eeg_filter() keeps the ICA when .recording is a number", {
+  ## a number that is not the position of the recording
+  rec_num <- 2
+  data_num <- eeg_ica(eeg_mutate(data_blinks, .recording = rec_num), .method = fast_ICA, .config = list(w.init = m))
+  filtered <- eeg_filter(data_num, .recording == rec_num)
+  expect_equal(filtered$.ica, data_num$.ica)
+  expect_equal(component_names(filtered), component_names(data_num))
+})
+
+test_that("eeg_bind() warns that it drops the ICAs", {
+  expect_warning(bound <- eeg_bind(data_fast_ICA, data_blinks), "The ICAs are dropped")
+  expect_s3_class(bound, "eeg_lst", exact = TRUE)
+})
+
+test_that("the ICA functions say when the ICA no longer matches the data", {
+  expect_error(
+    eeg_ica_show(eeg_mutate(data_fast_ICA, .recording = "renamed"), ICA1),
+    "without an ICA: renamed"
+  )
+  expect_error(eeg_ica_show(eeg_rename(data_fast_ICA, renamed = Fz), ICA1), "not in the data: Fz")
+  expect_error(eeg_ica_keep(eeg_select(data_fast_ICA, -Fz), -ICA1), "not in the data: Fz")
+  ## eeg_filter() does not use the channels of the ICA
+  expect_no_error(eeg_filter(eeg_select(data_fast_ICA, -Fz), .sample > 0))
+  expect_error(eeg_filter(eeg_mutate(data_fast_ICA, .recording = "renamed"), .sample > 0), "without an ICA")
+  ## XEOG was not part of the ICA
+  expect_no_error(eeg_ica_show(eeg_select(data_fast_ICA2, -XEOG), ICA1))
+})
+
+test_that("eeg_ica() names the recordings without complete samples", {
+  rec_na <- "recording1"
+  one_na <- eeg_mutate(data_blinks_more, Fz = ifelse(.recording == rec_na, NA, Fz))
+  expect_error(eeg_ica(one_na, .method = fast_ICA), paste("No complete samples.*", rec_na))
+  expect_error(
+    eeg_ica(eeg_mutate(one_na, .recording = factor(.recording)), .method = fast_ICA),
+    paste("No complete samples.*", rec_na)
+  )
+})
+
+test_that("eeg_ica_cor_tbl() works with a channel called eog", {
+  named_eog <- eeg_rename(data_fast_ICA2, eog = XEOG)
+  expect_equal(eeg_ica_cor_tbl(named_eog)$cor, eeg_ica_cor_tbl(data_fast_ICA2)$cor)
+})
+
+test_that("the ICA functions work without a recording name", {
+  faces_na <- data_faces_10_trials
+  faces_na$.segments <- data.table::copy(faces_na$.segments)[, .recording := NA_character_]
+  ica_na <- suppressWarnings(eeg_ica(faces_na, -EOGH, -EOGV, -M1, -M2,
+    .method = fast_ICA, .config = list(maxit = 10)
+  ))
+  expect_equal(eeg_filter(ica_na, .sample > 0)$.ica, ica_na$.ica)
+  expect_equal(eeg_ica_var_tbl(ica_na)$.ICA |> sort(), sort(component_names(ica_na)))
+  expect_no_error(plot_components(ica_na))
+  expect_no_error(suppressWarnings(eeguana:::plot_ica(ica_na)))
+  rec <- names(ica_na$.ica)
+  expect_equal(eeguana:::browse_ica_prep(ica_na, rec)$data$.signal, ica_na$.signal)
+  expect_equal(eeguana:::browse_eeg_prep(faces_na, rec)$data$.signal, faces_na$.signal)
+})
+
 test_that("without EOG channels, the summaries say so and plot_ica() uses its eog channels", {
   ## data_blinks has no channel named like EOG
   expect_error(eeg_ica_summary_tbl(data_fast_ICA), "No EOG channel found")
@@ -280,6 +338,29 @@ data_fast_ICA_more <- eeg_ica(data_blinks_more,
   .method = fast_ICA,
   .config = list(w.init = m)
 )
+
+test_that("eeg_ica_cor_tbl() correlates within each recording", {
+  expected <- data.table::rbindlist(lapply(names(data_fast_ICA_more$.ica), function(rec) {
+    eeg_ica_cor_tbl(eeg_filter(data_fast_ICA_more, .recording == !!rec), Fz)
+  }))
+  expect_equal(eeg_ica_cor_tbl(data_fast_ICA_more, Fz), expected)
+  expect_no_error(eeg_ica_summary_tbl(data_fast_ICA_more, Fz))
+})
+
+test_that("eeg_ica_show() and eeg_ica_keep() work when the segments of the recordings alternate", {
+  alternating <- data_blinks_more
+  alternating$.segments <- data.table::copy(alternating$.segments)[
+    , .recording := rep(c("recording1", "recording2"), length.out = .N)
+  ]
+  ica_alt <- eeg_ica(alternating, .method = fast_ICA, .config = list(w.init = m))
+  shown <- eeg_ica_show(ica_alt, ICA1)
+  kept <- eeg_ica_keep(ica_alt, -ICA1)
+  for (rec in names(ica_alt$.ica)) {
+    one <- eeg_filter(ica_alt, .recording == !!rec)
+    expect_equal(eeg_filter(shown, .recording == !!rec)$.signal, eeg_ica_show(one, ICA1)$.signal)
+    expect_equal(eeg_filter(kept, .recording == !!rec)$.signal, eeg_ica_keep(one, -ICA1)$.signal)
+  }
+})
 
 test_that("eeg_ica_var_tbl() matches keeping each component with eeg_ica_keep()", {
   ## the definition: keep one component, subtract the reconstruction from

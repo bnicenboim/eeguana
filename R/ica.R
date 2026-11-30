@@ -119,6 +119,15 @@ eeg_ica.eeg_lst <- function(.data,
 
   # TODO maybe it can be done inside data.table?
   signal_raw <- split(signal_raw, by = ".recording", keep.by = FALSE)
+  ## a factor .recording keeps an empty table for a level without samples
+  signal_raw <- signal_raw[map_lgl(signal_raw, ~ nrow(.x) > 0)]
+  no_samples <- setdiff(recording_name(unique(.data$.segments$.recording)), names(signal_raw))
+  if (length(no_samples) > 0) {
+    stop("No complete samples in recording(s): ", toString(no_samples),
+      ". Remove them with `eeg_filter()`, or check the channels with NA and `.ignore`.",
+      call. = FALSE
+    )
+  }
 
   method_label <- rlang::as_label(.method)
   message_verbose(paste0("# ICA is being done using ", method_label, "..."))
@@ -187,32 +196,62 @@ eeg_ica_show <- function(.data, ...) {
 
 #' @export
 eeg_ica_show.eeg_ica_lst <- function(.data, ...) {
+  validate_eeg_ica_lst(.data)
   dots <- rlang::enquos(...)
   comp_sel <- tidyselect::vars_select(component_names(.data), !!!dots)
-  signal_raw <- .data$.signal[, c(".id", channel_ica_names(.data)), with = FALSE] %>%
-    .[data.table::as.data.table(.data$.segments)
-      [, .(.id, .recording)], ,
-      on = ".id", nomatch = 0
-      ]
-  signal_raw[, ".id" := NULL]
-
-  l_signal <- split(signal_raw, by = ".recording", keep.by = FALSE)
-
-  ica_c <- map2_dtr(l_signal, .data$.ica, ~ {
-    X <- scale(.x, scale = FALSE)
-    {
-      tcrossprod(as.matrix(X), t(.y$unmixing_matrix[, comp_sel, drop = FALSE])) *
-        ## I make it 10 times larger so that the components can be plot alongside
-        ## the channels
-        10
-    } %>%
-      data.table::as.data.table() %>%
-      .[, lapply(.SD, component_dbl)]
-  })
-  data.table::setnames(ica_c, comp_sel)
+  chs <- channel_ica_names(.data)
+  rows <- recording_rows(.data)
+  comps <- matrix(NA_real_, nrow(.data$.signal), length(comp_sel),
+    dimnames = list(NULL, unname(comp_sel))
+  )
+  for (rec in names(rows)) {
+    i <- rows[[rec]]
+    X <- scale(as.matrix(.data$.signal[i, chs, with = FALSE]), scale = FALSE)
+    ## 10 times larger, so that the components can be plotted alongside the
+    ## channels
+    comps[i, ] <- X %*% .data$.ica[[rec]]$unmixing_matrix[, comp_sel, drop = FALSE] * 10
+  }
+  ica_c <- data.table::as.data.table(comps)[, lapply(.SD, component_dbl)]
+  signal_class <- class(.data$.signal)
   .data$.signal <- cbind(.data$.signal, ica_c)
-  class(.data$.signal) <- class(signal_raw)
+  class(.data$.signal) <- signal_class
   validate_eeg_lst(.data)
+}
+
+## stops if .ica no longer matches the recordings and the channels of the data;
+## `channels = FALSE` is for the functions that do not use the matrices
+validate_eeg_ica_lst <- function(x, channels = TRUE) {
+  no_ica <- setdiff(recording_name(unique(x$.segments$.recording)), names(x$.ica))
+  if (length(no_ica) > 0) {
+    stop("Recording(s) without an ICA: ", toString(no_ica),
+      ". Was `.recording` changed after `eeg_ica()`?",
+      call. = FALSE
+    )
+  }
+  no_chs <- setdiff(channel_ica_names(x), channel_names(x))
+  if (channels && length(no_chs) > 0) {
+    stop("Channel(s) of the ICA that are not in the data: ", toString(no_chs),
+      ". Were they renamed or removed after `eeg_ica()`?",
+      call. = FALSE
+    )
+  }
+  invisible(x)
+}
+
+## the name of a recording in .ica; paste() turns NA into "NA", as split() does
+recording_name <- function(rec) paste(rec)
+
+## rows of the signal table of each recording, named as .ica is
+recording_rows <- function(.data) {
+  recs <- .data$.segments$.recording[match(.data$.signal$.id, .data$.segments$.id)]
+  split(seq_along(recs), recording_name(recs))
+}
+
+## the segments of the recording with that name; `.recording == NA` matches
+## nothing
+filter_recording <- function(.data, rec) {
+  ids <- .data$.segments$.id[recording_name(.data$.segments$.recording) == rec]
+  eeg_filter(.data, .id %in% !!ids)
 }
 
 #' Select independent components (or sources) to keep.
@@ -237,6 +276,7 @@ eeg_ica_keep <- function(.data, ...) {
 
 #' @export
 eeg_ica_keep.eeg_ica_lst <- function(.data, ...) {
+  validate_eeg_ica_lst(.data)
   dots <- rlang::enquos(...)
   if (all(unique(names(dots)) != "")) {
     ## in case recording1 = ICA1, ... syntax is used
@@ -268,26 +308,19 @@ eeg_ica_keep.eeg_ica_lst <- function(.data, ...) {
   })
   chs <- colnames(.data$.ica[[1]]$mixing_matrix)
 
-  signal_raw <- .data$.signal[, c(".id", chs), with = FALSE][
-    data.table::as.data.table(.data$.segments)
-    [, .(.id, .recording)], ,
-    on = ".id"
-  ][, .id := NULL]
-
-  l_signal <- split(signal_raw, by = ".recording", keep.by = FALSE)
-
-  signal_back <- map2_dtr(l_signal, .data$.ica, ~ {
-    X <- scale(.x, scale = FALSE)
-    proj <- tcrossprod(.y$unmixing_matrix, t(.y$mixing_matrix))
-    tcrossprod(X, t(proj)) %>%
-      scale(., center = -1 * attr(X, "scaled:center"), scale = FALSE) %>%
-      data.table::as.data.table()
-  })
-  ## Puts back the signal in its original place
+  rows <- recording_rows(.data)
   .data$.signal <- data.table::copy(.data$.signal)
   chs_tbl <- channels_tbl(.data$.signal)
-  for (ch in colnames(signal_back)) {
-    data.table::set(.data$.signal, j = ch, value = channel_dbl(signal_back[[ch]]))
+  for (rec in names(rows)) {
+    i <- rows[[rec]]
+    ica <- .data$.ica[[rec]]
+    X <- scale(as.matrix(.data$.signal[i, chs, with = FALSE]), scale = FALSE)
+    proj <- tcrossprod(ica$unmixing_matrix, t(ica$mixing_matrix))
+    back <- scale(tcrossprod(X, t(proj)), center = -1 * attr(X, "scaled:center"), scale = FALSE)
+    ## each recording goes back to its own rows
+    for (ch in chs) {
+      data.table::set(.data$.signal, i = i, j = ch, value = back[, ch])
+    }
   }
   channels_tbl(.data$.signal) <- chs_tbl
   validate_eeg_lst(.data)

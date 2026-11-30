@@ -182,6 +182,7 @@ browse_settings <- function(data, .kind = c("eeg", "ica"), .channels = NULL, .eo
   if (is_ica && !inherits(data, "eeg_ica_lst")) {
     stop("`data` must be an eeg_ica_lst, created with `eeg_ica()`.", call. = FALSE)
   }
+  if (is_ica) validate_eeg_ica_lst(data)
   if (!inherits(data, "eeg_lst")) {
     stop("`data` must be an eeg_lst.", call. = FALSE)
   }
@@ -194,7 +195,7 @@ browse_settings <- function(data, .kind = c("eeg", "ica"), .channels = NULL, .eo
   } else if (!all(.eog %in% channel_names(data))) {
     stop("Channels not found: ", toString(setdiff(.eog, channel_names(data))), call. = FALSE)
   }
-  recs <- if (is_ica) names(data$.ica) else as.character(unique(data$.segments$.recording))
+  recs <- if (is_ica) names(data$.ica) else recording_name(unique(data$.segments$.recording))
   srate <- sampling_rate(data)
   list(
     is_ica = is_ica,
@@ -1214,7 +1215,7 @@ browse_css <- "
 #' typical standard deviation of each trace
 #' @noRd
 browse_eeg_prep <- function(data, rec) {
-  one <- eeg_filter(data, .recording == !!rec)
+  one <- filter_recording(data, rec)
   list(
     recording = rec,
     data = one,

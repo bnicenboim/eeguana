@@ -196,10 +196,12 @@ eeg_filter.psd_lst <- function(.data, ..., .preserve = FALSE) {
 
 #' @export
 eeg_filter.eeg_ica_lst <- function(.data, ..., .preserve = FALSE) {
+  validate_eeg_ica_lst(.data, channels = FALSE)
   out <- NextMethod()
   out <- out %>% validate_eeg_lst()
   recordings <- unique(out$.segments$.recording)
-  out$.ica <- out$.ica[recordings]
+  ## by name: a numeric .recording would index by position
+  out$.ica <- out$.ica[recording_name(recordings)]
   out
 }
 

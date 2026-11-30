@@ -18,6 +18,9 @@ An \code{eeg_lst} object.
 \description{
 Binds eeg_lst and throws a warning if there is a mismatch in the channel information.
 }
+\details{
+The ICAs of \code{eeg_ica_lst} objects are dropped with a warning.
+}
 \examples{
 \dontrun{
 
