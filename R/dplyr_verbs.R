@@ -199,7 +199,8 @@ eeg_filter.eeg_ica_lst <- function(.data, ..., .preserve = FALSE) {
   out <- NextMethod()
   out <- out %>% validate_eeg_lst()
   recordings <- unique(out$.segments$.recording)
-  out$.ica <- out$.ica[recordings]
+  ## by name: a numeric .recording would index by position
+  out$.ica <- out$.ica[as.character(recordings)]
   out
 }
 

@@ -68,6 +68,15 @@ test_that("the summaries and the plots work when .recording is a number", {
   expect_no_error(suppressWarnings(eeguana:::plot_ica(faces_num)))
 })
 
+test_that("eeg_filter() keeps the ICA when .recording is a number", {
+  ## a number that is not the position of the recording
+  rec_num <- 2
+  data_num <- eeg_ica(eeg_mutate(data_blinks, .recording = rec_num), .method = fast_ICA, .config = list(w.init = m))
+  filtered <- eeg_filter(data_num, .recording == rec_num)
+  expect_equal(filtered$.ica, data_num$.ica)
+  expect_equal(component_names(filtered), component_names(data_num))
+})
+
 test_that("without EOG channels, the summaries say so and plot_ica() uses its eog channels", {
   ## data_blinks has no channel named like EOG
   expect_error(eeg_ica_summary_tbl(data_fast_ICA), "No EOG channel found")

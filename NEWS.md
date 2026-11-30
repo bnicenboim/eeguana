@@ -5,6 +5,11 @@
 - `eeg_ica()` gets `.decim`: estimate the ICA on every n-th sample and apply
   it to all of them.
 
+## Bugs fixed
+
+- `eeg_filter()` keeps the ICA of an `eeg_ica_lst` when `.recording` is a
+  number, so `eeg_browse()` works on it.
+
 # eeguana 0.1.12.9005
 
 ## Improvements
