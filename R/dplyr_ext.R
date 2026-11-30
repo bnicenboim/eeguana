@@ -2,6 +2,8 @@
 #'
 #' Binds eeg_lst and throws a warning if there is a mismatch in the channel information.
 #'
+#' The ICAs of `eeg_ica_lst` objects are dropped with a warning.
+#'
 #' @param ... `eeg_lst` objects to combine.
 #'
 #' @return An `eeg_lst` object.
@@ -60,6 +62,9 @@ eeg_bind <- function(...) {
     .signal = signal, .events = events, .segments = segments
   ) %>%
     validate_eeg_lst()
+  if (any(map_lgl(eeg_lsts, inherits, "eeg_ica_lst"))) {
+    warning("The ICAs are dropped: `eeg_bind()` returns an eeg_lst.", call. = FALSE)
+  }
   message_verbose(say_size(new_eeg_lst))
   new_eeg_lst
 }

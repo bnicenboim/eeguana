@@ -1,3 +1,20 @@
+# eeguana 0.1.12.9007
+
+## Bugs fixed
+
+- `eeg_ica_cor_tbl()` and `eeg_ica_summary_tbl()` work with more than one
+  recording.
+- `eeg_ica_show()` and `eeg_ica_keep()` give the right values when the
+  segments of the recordings alternate.
+- The ICA functions and `eeg_browse()` work on an `eeg_lst` created without a
+  recording name.
+- `eeg_ica()` stops with a clear error when a recording has no complete
+  samples.
+- The ICA functions stop with a clear error when the recordings or the
+  channels were renamed or removed after `eeg_ica()`.
+- `eeg_bind()` warns that it drops the ICAs of `eeg_ica_lst` objects.
+- The verbs accept `NA_character_`, as in `eeg_mutate(.recording = NA_character_)`.
+
 # eeguana 0.1.12.9006
 
 ## Improvements

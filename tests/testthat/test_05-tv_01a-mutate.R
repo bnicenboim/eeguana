@@ -507,6 +507,10 @@ data_100 <- data %>% eeg_mutate(Z = X + 100)
 data_nsamples <- data %>% eeg_mutate(Z = X + nsamples)
 data -> .egg_lst
 dots <- rlang::quos(Z = X + nsamples)
+test_that("eeg_mutate() accepts NA_character_", {
+  expect_true(all(is.na(eeg_mutate(data, .recording = NA_character_)$.segments$.recording)))
+})
+
 test_that("dplyr:mutate functions understand the right scope", {
   expect_equal(data_100, data_nsamples)
   expect_equal(data_nsamples_, data_nsamples)

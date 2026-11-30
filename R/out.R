@@ -230,10 +230,12 @@ eeg_ica_cor_tbl.eeg_ica_lst <- function(.data, ...) {
   cor <- NULL
 
 
-  dt_cor <- lapply(eogs, function(eog) {
-    signal[, lapply(.SD, function(ica) {
-      stats::cor(x = ica, y = comps$.signal[[eog]], use = "complete")
-    }), .SDcols = component_names(comps), by = .recording] %>%
+  comp_names <- component_names(comps)
+  ## eog_name: a channel can be called eog, and get(eog) would look for it
+  dt_cor <- lapply(eogs, function(eog_name) {
+    signal[, lapply(mget(comp_names), stats::cor, y = get(eog_name), use = "complete"),
+      by = .recording
+    ] %>%
       data.table::melt(
         variable.name = ".ICA",
         id.vars = c(".recording"),
@@ -276,6 +278,7 @@ eeg_ica_var_tbl.eeg_ica_lst <- function(.data, ..., .max_sample = NULL) {
   # to avoid no visible global function definition
   var <- NULL
 
+  validate_eeg_ica_lst(.data)
   .data <- try_to_downsample(.data, max_sample = .max_sample)
   signal <- extended_signal(.data, ".recording") %>%
     split(by = ".recording", keep.by = FALSE)
@@ -290,11 +293,11 @@ eeg_ica_var_tbl.eeg_ica_lst <- function(.data, ..., .max_sample = NULL) {
   ## such as average-referenced ones, the unmixing weights are large and
   ## the product loses digits.
   ## the recordings as they are in the data, so that .recording keeps its
-  ## type; the lists are named with their character version
+  ## type; the lists are named with recording_name()
   vars <- map_dtr(unique(.data$.segments$.recording), function(rec) {
-    ica <- .data$.ica[[as.character(rec)]]
+    ica <- .data$.ica[[recording_name(rec)]]
     chs <- rownames(ica$unmixing_matrix)
-    X <- scale(as.matrix(signal[[as.character(rec)]][, chs, with = FALSE]), scale = FALSE)
+    X <- scale(as.matrix(signal[[recording_name(rec)]][, chs, with = FALSE]), scale = FALSE)
     S <- X %*% ica$unmixing_matrix
     n1 <- nrow(X) - 1
     B <- crossprod(X, S) / n1

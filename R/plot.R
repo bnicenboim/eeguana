@@ -263,31 +263,28 @@ plot_components.eeg_ica_lst <- function(data, ..., .projection = "polar", .stand
 #' recording, as used by [plot_components()] and [eeg_browse()].
 #' @noRd
 components_topo_tbl <- function(data, ..., .projection = "polar", .standardize = TRUE) {
+  validate_eeg_ica_lst(data)
   channels_tbl(data) <- change_coord(channels_tbl(data), .projection)
-  ## TODO: move to data.table, ignore group, just do it by .recording
-  ## the recordings as they are in the data, so that .recording keeps its
-  ## type; the list is named with their character version
-  long_table <- map_dtr(unique(data$.segments$.recording), function(rec) {
-    dt <- data$.ica[[as.character(rec)]]$mixing_matrix %>%
+  chs_tbl <- data.table::as.data.table(channels_tbl(data))
+  ## One recording at a time: .recording keeps its type, and it is not a
+  ## grouping column, because eeg_interpolate_tbl() does not group by NA.
+  ## The list is named with recording_name().
+  map_dtr(unique(data$.segments$.recording), function(rec) {
+    dt <- data$.ica[[recording_name(rec)]]$mixing_matrix %>%
       data.table::as.data.table(keep.rownames = TRUE)
-    dt[, .ICA := factor(rn, levels = rn)][, rn := NULL][, .recording := rec]
-    data.table::setcolorder(dt, c(".recording", ".ICA"))[]
+    dt[, .ICA := factor(rn, levels = rn)][, rn := NULL]
+    long <- data.table::melt(dt, variable.name = ".key", id.vars = ".ICA", value.name = ".value")
+    long[, .key := as.character(.key)]
+    topo <- left_join_dt(long, chs_tbl, by = c(".key" = ".channel")) %>%
+      tidytable::group_by(.ICA) %>%
+      eeg_interpolate_tbl(...) %>%
+      tidytable::mutate(.value = c(scale(.value, center = .standardize, scale = .standardize)),
+        .by = .ICA
+      ) %>%
+      tidytable::mutate(.recording = rec)
+    data.table::setcolorder(topo, c(".recording", ".ICA"))[]
   }) %>%
-    data.table::melt(
-      variable.name = ".key",
-      id.vars = c(".ICA", ".recording"),
-      value.name = ".value"
-    )
-  long_table[, .key := as.character(.key)]
-
-  long_table <- left_join_dt(long_table, data.table::as.data.table(channels_tbl(data)), by = c(".key" = ".channel")) %>%
-    tidytable::group_by(.recording, .ICA)
-
-  long_table %>%
-    eeg_interpolate_tbl(...) %>%
-    tidytable::mutate(.value = c(scale(.value, center = .standardize, scale = .standardize)),
-      .by = c(.recording, .ICA)
-    )
+    tidytable::as_tidytable()
 }
 
 
@@ -325,16 +322,15 @@ plot_ica.eeg_ica_lst <- function(data,
   incomplete <- NULL
 
   warning("This is an experimental function, and it might change or disappear in the future. (Or it might be transformed into a shinyapp)")
+  validate_eeg_ica_lst(data)
   # first filter then this is applied:
   if (is.null(.recording)) {
-    .recording <- segments_tbl(data)$.recording[1]
+    .recording <- recording_name(segments_tbl(data)$.recording[1])
     message_verbose("Using recording: ", .recording)
   } else if (!.recording %in% names(data$.ica)) {
     stop("Recording '", .recording, "' is not in the data.", call. = FALSE)
   }
-  ## !! is needed: inside eeg_filter(), `.recording` alone is the column, and
-  ## `.recording == .recording` kept every recording
-  data <- eeg_filter(data, .recording == !!.recording)
+  data <- filter_recording(data, .recording)
 
   if (length(eog) == 0) {
     eog <- sel_ch(data, c(tidyselect::starts_with("eog"), tidyselect::ends_with("eog")))
