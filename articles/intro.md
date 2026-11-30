@@ -421,7 +421,7 @@ faces_ica <- faces_ls |>
   eeg_ica(-HEOG, -VEOG, -M1, -M2, .method = adapt_fast_ICA, .ignore = .type == "artifact")
 #> # ICA is being done using adapt_fast_ICA...
 #> # 97% of the samples will be used.
-#> # ICA took 1.21 mins
+#> # ICA took 1.14 mins
 ```
 
 We can now check the different topographic plots of the ICAs with
@@ -847,7 +847,7 @@ should be omitted from the calculations.
 faces_seg |>
   eeg_transmute(
     Occipital = chs_mean(across(starts_with("O")), na.rm = TRUE), #O1, O2, Oz
-    Parietal = chs_mean(across(starts_with("O")), na.rm = TRUE) # P3, P4, P7, P8, Pz
+    Parietal = chs_mean(across(starts_with("P")), na.rm = TRUE) # P3, P4, P7, P8, Pz
   ) |>
   ggplot(aes(x = .time, y = .value)) +
   geom_line(alpha = .1, aes(group = .id, color = condition)) +

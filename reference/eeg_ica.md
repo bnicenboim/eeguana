@@ -18,7 +18,8 @@ eeg_ica(
   ...,
   .ignore = .type == "artifact",
   .method = fast_ICA,
-  .config = list()
+  .config = list(),
+  .decim = 1L
 )
 ```
 
@@ -54,6 +55,15 @@ eeg_ica(
 
   Other parameters passed in a list to the ICA method. See the
   documentation of the relevant .method.
+
+- .decim:
+
+  Keep only every `.decim`-th usable sample (after `.ignore` and NAs) of
+  each recording when estimating the ICA. The unmixing matrix is still
+  applied to every sample afterwards. The ICA treats samples as
+  unordered draws, so thinning only reduces the sample size;
+  `.decim = 4` on a 512 Hz recording usually gives the same eye
+  components in a quarter of the time.
 
 ## Value
 
@@ -95,8 +105,8 @@ Other preprocessing functions:
 suppressWarnings(data_faces_10_trials %>%
   eeg_ica(-EOGH, -EOGV, -M1, -M2, .method = fast_ICA, .config = list(maxit = 10)))
 #> # ICA is being done using fast_ICA...
-#> # ICA finished in 9 iterations. With a tolerance of 0.913101. (Maximum expected tolerance: 1e-06.)
-#> # ICA took 1.13 secs
+#> # ICA finished in 9 iterations. With a tolerance of 0.940597. (Maximum expected tolerance: 1e-06.)
+#> # ICA took 0.99 secs
 #> # EEG data:
 #> 
 #> # Signal table:

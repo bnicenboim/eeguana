@@ -1,5 +1,20 @@
 # Changelog
 
+## eeguana 0.1.12.9006
+
+### Improvements
+
+- [`eeg_ica()`](https://bruno.nicenboim.me/eeguana/reference/eeg_ica.md)
+  gets `.decim`: estimate the ICA on every n-th sample and apply it to
+  all of them.
+
+### Bugs fixed
+
+- [`eeg_filter()`](https://bruno.nicenboim.me/eeguana/reference/dplyr_verbs.md)
+  keeps the ICA of an `eeg_ica_lst` when `.recording` is a number, so
+  [`eeg_browse()`](https://bruno.nicenboim.me/eeguana/reference/eeg_browse.md)
+  works on it.
+
 ## eeguana 0.1.12.9005
 
 ### Improvements
